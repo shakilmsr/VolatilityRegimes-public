@@ -1,0 +1,656 @@
+# Series registry - the single source of truth for panel construction.
+# Adding a series = adding an entry here; no code change needed unless a new
+# source adapter or derivation function is required.
+#
+# Fields per entry:
+#   id                     panel column name (raw values land in this column)
+#   source                 fred | yahoo | french | shiller | derived
+#   source_ticker          source symbol; french/shiller use "dataset:column" or "dataset:*"
+#   native_frequency       daily | weekly | monthly | quarterly
+#   category               rates | vol | credit | fx | equity | macro | test_assets
+#   units                  documentation only
+#   transform              level | log | diff | log_diff | pct_change
+#                          (computed on the panel grid AFTER alignment/aggregation;
+#                           the raw column is always kept)
+#   monthly_agg            last | mean | none   how a daily/weekly series enters the
+#                          monthly panel (none = daily panel only)
+#   panels                 [daily], [monthly], [daily, monthly], or [] (recon-only)
+#   proxy_for              non-null => labeled proxy for a series we cannot fetch
+#   proprietary            true if the real series is paywalled (we ship the proxy)
+#   revised                true if the source revises history (macro releases)
+#   publication_lag_bdays  business-day lag from reference date to public availability;
+#                          applied as an as-of availability shift (release-lagged,
+#                          NOT a true ALFRED vintage - tagged as such downstream)
+#   bounds                 [low, high] sanity bounds on RAW values; violations quarantined
+#   expected_start         coverage gate: first valid obs must be <= this + 90 days
+#   min_coverage           min non-null share on the panel grid over the active window
+#   notes                  free text, surfaced in DATA_DICTIONARY.md
+#
+# derived-only fields:
+#   derivation             function name in pipeline/adapters/derived.py
+#   inputs                 list of upstream series ids
+#   params                 kwargs for the derivation function
+#   derive_stage           daily   = computed from raw daily inputs before alignment
+#                          monthly = computed on the assembled monthly panel
+
+defaults:
+  daily_panel_start: "1997-01-02"
+  monthly_panel_start: "1970-01-31"
+  fetch_start: "1968-01-01"
+
+series:
+  # ------------------------------------------------------------------ rates / curve
+  - id: dgs3mo
+    source: fred
+    source_ticker: DGS3MO
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [-2, 25]
+    expected_start: "1982-01-04"
+    min_coverage: 0.95
+    notes: 3-month Treasury constant maturity.
+
+  - id: dgs1
+    source: fred
+    source_ticker: DGS1
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [-2, 25]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: 1-year Treasury constant maturity.
+
+  - id: dgs2
+    source: fred
+    source_ticker: DGS2
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [-2, 25]
+    expected_start: "1976-06-01"
+    min_coverage: 0.95
+    notes: 2-year Treasury constant maturity.
+
+  - id: dgs5
+    source: fred
+    source_ticker: DGS5
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [-2, 25]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: 5-year Treasury constant maturity.
+
+  - id: dgs10
+    source: fred
+    source_ticker: DGS10
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [-2, 25]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: 10-year Treasury constant maturity.
+
+  - id: dgs30
+    source: fred
+    source_ticker: DGS30
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [-2, 25]
+    expected_start: "1977-02-15"
+    min_coverage: 0.80
+    notes: >
+      30-year Treasury constant maturity. Known publication gap Feb-2002 to
+      Feb-2006 (issuance suspended); coverage floor relaxed accordingly.
+
+  - id: dff
+    source: fred
+    source_ticker: DFF
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: level
+    monthly_agg: mean
+    panels: [daily, monthly]
+    bounds: [-1, 25]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: Effective federal funds rate (7-day series; sampled on trading days).
+
+  - id: tp10y
+    source: fred
+    source_ticker: THREEFYTP10
+    native_frequency: daily
+    category: rates
+    units: percent
+    transform: level
+    monthly_agg: last
+    panels: [daily, monthly]
+    proxy_for: ACMTP10 (NY Fed Adrian-Crump-Moench 10y term premium)
+    bounds: [-5, 10]
+    expected_start: "1990-01-02"
+    min_coverage: 0.90
+    notes: >
+      Kim-Wright fitted 10y term premium (FRED THREEFYTP10). ACMTP10 is not on
+      FRED; the ACM series is an NY Fed Excel download. Flagged proxy - swap in
+      the true ACM series via a manual adapter if exactness matters to B.
+
+  # ------------------------------------------------------------------ vol / stress
+  - id: vix
+    source: fred
+    source_ticker: VIXCLS
+    native_frequency: daily
+    category: vol
+    units: percent annualized
+    transform: log
+    monthly_agg: mean
+    panels: [daily, monthly]
+    bounds: [5, 150]
+    expected_start: "1990-01-02"
+    min_coverage: 0.95
+    notes: CBOE VIX close.
+
+  - id: nfci
+    source: fred
+    source_ticker: NFCI
+    native_frequency: weekly
+    category: vol
+    units: index (zero = average conditions)
+    transform: level
+    monthly_agg: last
+    panels: [daily, monthly]
+    revised: true
+    publication_lag_bdays: 5
+    bounds: [-2, 6]
+    expected_start: "1971-01-08"
+    min_coverage: 0.90
+    notes: >
+      Chicago Fed National Financial Conditions Index, weekly (Friday reference,
+      released the following Wednesday). Release-lagged 5 business days, not a
+      true vintage; the index itself is also revised as the underlying factor
+      model re-estimates - treat pre-release history with care.
+
+  - id: stlfsi4
+    source: fred
+    source_ticker: STLFSI4
+    native_frequency: weekly
+    category: vol
+    units: index
+    transform: level
+    monthly_agg: last
+    panels: [daily, monthly]
+    revised: true
+    publication_lag_bdays: 5
+    bounds: [-2, 12]
+    expected_start: "1993-12-31"
+    min_coverage: 0.90
+    notes: >
+      St. Louis Fed Financial Stress Index v4, weekly (Friday reference,
+      released the following Thursday). Release-lagged, not true vintage.
+
+  - id: epu
+    source: fred
+    source_ticker: USEPUINDXD
+    native_frequency: daily
+    category: vol
+    units: index
+    transform: log
+    monthly_agg: mean
+    panels: [daily, monthly]
+    publication_lag_bdays: 1
+    bounds: [0.5, 2500]
+    expected_start: "1985-01-01"
+    min_coverage: 0.90
+    notes: >
+      Baker-Bloom-Davis daily US Economic Policy Uncertainty. Newspaper-based,
+      published with ~1 day lag. Weekend values drop off the trading-day grid.
+
+  - id: rv5
+    source: derived
+    derivation: realized_vol
+    inputs: [spx]
+    params: {window: 5}
+    derive_stage: daily
+    native_frequency: daily
+    category: vol
+    units: percent annualized
+    transform: log
+    monthly_agg: mean
+    panels: [daily, monthly]
+    bounds: [0.2, 300]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: 5-day realized vol of S&P 500 log returns, sqrt(252)-annualized, percent.
+
+  - id: rv22
+    source: derived
+    derivation: realized_vol
+    inputs: [spx]
+    params: {window: 22}
+    derive_stage: daily
+    native_frequency: daily
+    category: vol
+    units: percent annualized
+    transform: log
+    monthly_agg: mean
+    panels: [daily, monthly]
+    bounds: [0.2, 300]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: 22-day realized vol of S&P 500 log returns, sqrt(252)-annualized, percent.
+
+  - id: move_proxy
+    source: derived
+    derivation: yield_vol_bp
+    inputs: [dgs10]
+    params: {window: 22}
+    derive_stage: daily
+    native_frequency: daily
+    category: vol
+    units: bp annualized
+    transform: log
+    monthly_agg: mean
+    panels: [daily, monthly]
+    proxy_for: MOVE (ICE BofA Treasury option implied vol)
+    proprietary: true
+    bounds: [5, 500]
+    expected_start: "1970-06-30"
+    min_coverage: 0.95
+    notes: >
+      MOVE is proprietary (ICE BofA). Proxy = 22-day realized vol of DGS10 daily
+      changes in bp, sqrt(252)-annualized. Realized, not implied - levels are not
+      comparable to MOVE; dynamics are highly correlated. Flagged proxy.
+
+  # ------------------------------------------------------------------ credit
+  - id: hy_oas
+    source: fred
+    source_ticker: BAMLH0A0HYM2
+    native_frequency: daily
+    category: credit
+    units: percent
+    transform: level
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [0.01, 30]
+    expected_start: "1996-12-31"
+    min_coverage: 0.95
+    notes: ICE BofA US High Yield OAS.
+
+  - id: ig_oas
+    source: fred
+    source_ticker: BAMLC0A0CM
+    native_frequency: daily
+    category: credit
+    units: percent
+    transform: level
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [0.01, 8]
+    expected_start: "1996-12-31"
+    min_coverage: 0.95
+    notes: ICE BofA US Corporate (IG) OAS.
+
+  - id: hy_tri
+    source: fred
+    source_ticker: BAMLHYH0A0HYM2TRIV
+    native_frequency: daily
+    category: test_assets
+    units: index
+    transform: log_diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [1, 100000]
+    expected_start: "1996-12-31"
+    min_coverage: 0.95
+    notes: >
+      ICE BofA US High Yield total return index. Monthly log return (from
+      month-end levels) is the risky credit test asset for B.
+
+  - id: ig_tri
+    source: fred
+    source_ticker: BAMLCC0A0CMTRIV
+    native_frequency: daily
+    category: test_assets
+    units: index
+    transform: log_diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [1, 100000]
+    expected_start: "1996-12-31"
+    min_coverage: 0.95
+    notes: ICE BofA US Corporate (IG) total return index; IG credit test asset.
+
+  # ------------------------------------------------------------------ fx / haven
+  - id: usd_broad
+    source: fred
+    source_ticker: DTWEXBGS
+    native_frequency: daily
+    category: fx
+    units: index
+    transform: log_diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [60, 200]
+    expected_start: "2006-01-02"
+    min_coverage: 0.95
+    notes: >
+      Broad trade-weighted USD (goods and services). Starts 2006 - the earlier
+      goods-only DTWEXB was discontinued; no splice applied, coverage window
+      declared honestly instead.
+
+  - id: gold
+    source: yahoo
+    source_ticker: GC=F
+    native_frequency: daily
+    category: fx
+    units: USD/oz
+    transform: log_diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [30, 20000]
+    expected_start: "2000-08-30"
+    min_coverage: 0.90
+    notes: >
+      COMEX gold front-month continuous future (Yahoo GC=F), starts Aug-2000.
+      Pre-2000 gold is absent rather than spliced from another source.
+
+  # ------------------------------------------------------------------ equity
+  - id: spx
+    source: yahoo
+    source_ticker: ^GSPC
+    native_frequency: daily
+    category: equity
+    units: index points
+    transform: log_diff
+    monthly_agg: last
+    panels: [daily, monthly]
+    bounds: [1, 100000]
+    expected_start: "1970-01-31"
+    min_coverage: 0.97
+    notes: >
+      S&P 500 price index close (Yahoo ^GSPC). Price only - total return for B
+      comes from sp500_tr (Shiller dividends) and the French market factor.
+      Also defines the master trading-day calendar.
+
+  - id: sp500_fred
+    source: fred
+    source_ticker: SP500
+    native_frequency: daily
+    category: equity
+    units: index points
+    transform: level
+    monthly_agg: none
+    panels: []
+    expected_start: "2016-07-13"
+    min_coverage: 0.0
+    notes: >
+      Recon-only. FRED's S&P 500 (last ~10y under license) used to cross-check
+      the Yahoo series; never enters a panel.
+
+  # ------------------------------------------------------------------ macro / structural (monthly panel)
+  - id: pce_real
+    source: fred
+    source_ticker: DPCERA3M086SBEA
+    native_frequency: monthly
+    category: macro
+    units: index 2017=100
+    transform: log_diff
+    monthly_agg: none
+    panels: [monthly]
+    revised: true
+    publication_lag_bdays: 21
+    bounds: [1, 500]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: >
+      Real personal consumption expenditures, chain-type quantity index
+      (DPCERA3M086SBEA, monthly from 1959, 2017=100). Release-lagged ~1 month
+      (21 business days), NOT a true ALFRED vintage (no FRED API key configured);
+      current-vintage history with availability shifted. Tagged accordingly.
+      Replaces PCEC96 which is truncated on the keyless FRED endpoint.
+
+  - id: networth
+    source: fred
+    source_ticker: TNWBSHNO
+    native_frequency: quarterly
+    category: macro
+    units: mn dollars
+    transform: log_diff
+    monthly_agg: none
+    panels: [monthly]
+    revised: true
+    publication_lag_bdays: 50
+    bounds: [100000, 1000000000]
+    expected_start: "1970-03-31"
+    min_coverage: 0.30
+    notes: >
+      Z.1 household + nonprofit net worth, quarterly, release-lagged ~10 weeks
+      (50 business days), not true vintage. B's external wealth benchmark ONLY -
+      never a predictor. Quarterly on a monthly grid => coverage ~1/3 by design.
+
+  # ------------------------------------------------------------------ Shiller (monthly)
+  - id: shiller_p
+    source: shiller
+    source_ticker: "ie_data:P"
+    native_frequency: monthly
+    category: equity
+    units: index points (monthly avg of daily closes)
+    transform: log_diff
+    monthly_agg: none
+    panels: [monthly]
+    bounds: [1, 100000]
+    expected_start: "1970-01-31"
+    min_coverage: 0.98
+    notes: >
+      Shiller S&P composite price - monthly AVERAGE of daily closes, not
+      month-end. Do not mix with month-end spx in return calculations.
+
+  - id: shiller_d
+    source: shiller
+    source_ticker: "ie_data:D"
+    native_frequency: monthly
+    category: equity
+    units: dollars/yr per share
+    transform: log_diff
+    monthly_agg: none
+    panels: [monthly]
+    revised: true
+    publication_lag_bdays: 63
+    bounds: [0.1, 1000]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: >
+      Shiller 12m dividend rate, interpolated from quarterly reports; lagged one
+      quarter (63 business days) to respect reporting delay. Release-lagged, not
+      true vintage.
+
+  - id: shiller_e
+    source: shiller
+    source_ticker: "ie_data:E"
+    native_frequency: monthly
+    category: equity
+    units: dollars/yr per share
+    transform: log_diff
+    monthly_agg: none
+    panels: [monthly]
+    revised: true
+    publication_lag_bdays: 63
+    bounds: [0.1, 1000]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: >
+      Shiller 12m earnings, interpolated from quarterly reports; lagged one
+      quarter. Release-lagged, not true vintage.
+
+  - id: shiller_cape
+    source: shiller
+    source_ticker: "ie_data:CAPE"
+    native_frequency: monthly
+    category: equity
+    units: ratio
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    revised: true
+    publication_lag_bdays: 63
+    bounds: [3, 60]
+    expected_start: "1970-01-31"
+    min_coverage: 0.95
+    notes: Shiller CAPE; lagged one quarter because its earnings input is.
+
+  # ------------------------------------------------------------------ French factors / test assets (monthly, percent per month)
+  - id: mkt_rf
+    source: french
+    source_ticker: "factors:Mkt-RF"
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    bounds: [-40, 50]
+    expected_start: "1970-01-31"
+    min_coverage: 0.99
+    notes: French market excess return (CRSP value-weighted, broader than S&P).
+
+  - id: smb
+    source: french
+    source_ticker: "factors:SMB"
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    bounds: [-40, 50]
+    expected_start: "1970-01-31"
+    min_coverage: 0.99
+    notes: French size factor.
+
+  - id: hml
+    source: french
+    source_ticker: "factors:HML"
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    bounds: [-40, 50]
+    expected_start: "1970-01-31"
+    min_coverage: 0.99
+    notes: French value factor.
+
+  - id: rf
+    source: french
+    source_ticker: "factors:RF"
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    bounds: [-1, 3]
+    expected_start: "1970-01-31"
+    min_coverage: 0.99
+    notes: 1-month T-bill return (Ibbotson).
+
+  - id: mom
+    source: french
+    source_ticker: "momentum:Mom"
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    bounds: [-60, 50]
+    expected_start: "1970-01-31"
+    min_coverage: 0.99
+    notes: French momentum factor.
+
+  - id: ff25
+    source: french
+    source_ticker: "ff25:*"
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    multi: true
+    bounds: [-80, 120]
+    expected_start: "1970-01-31"
+    min_coverage: 0.98
+    notes: >
+      25 size x book-to-market portfolios, value-weighted monthly returns.
+      Columns ff25_s1bm1 (small growth) ... ff25_s5bm5 (big value). -99.99
+      source missing codes mapped to NaN.
+
+  # ------------------------------------------------------------------ derived monthly test assets
+  - id: gov10_ret
+    source: derived
+    derivation: bond_return_from_yield
+    inputs: [dgs10]
+    params: {maturity_years: 10}
+    derive_stage: monthly
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    proxy_for: 10y Treasury portfolio total return
+    bounds: [-25, 25]
+    expected_start: "1970-02-28"
+    min_coverage: 0.95
+    notes: >
+      Duration-approximation return from the 10y constant-maturity yield:
+      r_m = y_{t-1}/12 - MD_{t-1} * (y_t - y_{t-1}), MD = par-bond modified
+      duration with semiannual coupons. Standard proxy (Swinkels 2019);
+      ignores convexity and roll-down. Flagged proxy.
+
+  - id: sp500_tr
+    source: derived
+    derivation: total_return_from_price_div
+    inputs: [spx, shiller_d]
+    params: {}
+    derive_stage: monthly
+    native_frequency: monthly
+    category: test_assets
+    units: percent/month
+    transform: level
+    monthly_agg: none
+    panels: [monthly]
+    proxy_for: S&P 500 total return
+    bounds: [-40, 50]
+    expected_start: "1970-02-28"
+    min_coverage: 0.95
+    notes: >
+      (spx_t + D_t/12) / spx_{t-1} - 1 in percent, month-end spx close plus
+      Shiller 12m dividend rate / 12. D is the release-lagged panel value, so
+      the dividend accrual is ~one quarter stale - point-in-time by design.
+      Flagged proxy; cross-check against mkt_rf + rf.

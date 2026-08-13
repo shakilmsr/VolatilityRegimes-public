@@ -1,0 +1,7 @@
+# Minimal runtime subset: enough to fetch + build panels (--no-stationarity)
+pandas>=2.2
+numpy>=1.26
+requests>=2.31
+PyYAML>=6.0
+pyarrow>=15.0
+xlrd>=2.0
